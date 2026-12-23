@@ -172,7 +172,7 @@ Full endpoint reference: **[docs/API.md](docs/API.md)**.
 ### Installation
 
 ```bash
-git clone https://github.com/<your-username>/opspulse.git
+git clone https://github.com/parigaur21/opspulse.git
 cd opspulse
 npm run install:all          # installs root, server and client dependencies
 cp server/.env.example server/.env   # then edit if your MongoDB URI differs
