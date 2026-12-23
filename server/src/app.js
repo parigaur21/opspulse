@@ -13,6 +13,10 @@ import { notFound, errorHandler } from './middleware/errorHandler.js';
 export function createApp() {
   const app = express();
 
+  // Behind Vercel's proxy the real client IP is in X-Forwarded-For; trusting one
+  // hop lets the login rate limiter count requests per user, not per proxy.
+  if (process.env.VERCEL) app.set('trust proxy', 1);
+
   app.use(helmet());
   app.use(cors({ origin: env.clientOrigins }));
   app.use(express.json({ limit: '100kb' }));
