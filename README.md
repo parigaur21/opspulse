@@ -219,7 +219,7 @@ npm test            # runs server + client test suites
 | `server/tests/incidents.test.js` | Supertest | 8 | creation + timeline, validation, **status state machine**, **concurrent status changes (409)**, severity/comment logging, filters/search/pagination, delete permissions |
 | `server/tests/stats.test.js` | Supertest | 3 | empty DB, severity counts, **MTTR calculation**, worst-first service ordering |
 | `server/tests/health.test.js` | Vitest | 3 | severity→health mapping, state machine integrity, `/api/health` |
-| `client/src/test/*.test.*` | Vitest + Testing Library | 10 | formatting, error mapping, validation rules, `IncidentForm` inline errors, trimming, server field errors |
+| `client/src/test/*.test.*` | Vitest + Testing Library | 15 | formatting, error mapping, validation rules, `IncidentForm` inline errors, trimming, server field errors, `useFetch` loading/errors/reload and **out-of-order responses** |
 
 API tests run against **mongodb-memory-server** — a real MongoDB binary in memory — so database operations (indexes, aggregations, unique constraints) are actually exercised, and each test starts from an empty database. *(The first run downloads the MongoDB binary, ~80 MB.)*
 
@@ -249,13 +249,22 @@ Run in the browser against the seeded database:
 
 The assessment requires using the **[Code0 VS Code extension](https://marketplace.visualstudio.com/items?itemName=frigga.code0)** (shown in VS Code as **CodeZero**, id `frigga.code0`). The repo recommends it automatically (`.vscode/extensions.json`).
 
-> ✏️ **TODO (author):** replace this block with a short summary of how you used Code0, and list your 3–5 specific tasks below. Keep the detailed write-up of each task in **[docs/CODE0_LOG.md](docs/CODE0_LOG.md)**, which also suggests concrete Code0 tasks for this codebase.
+I used Code0 in Chat mode with **"asks first"** turned on, so it had to show me a plan before changing any file. I used it in three ways: to understand code, to find and fix a bug, and to write tests.
+
+The most useful thing I learned: a broad, whole-repo question ("explain the flow from route to database") ran for 15+ minutes without answering, but **naming the exact file and function** got an accurate answer in 16 seconds. I scoped every later prompt that way.
+
+I never accepted output on trust:
+- I checked every file and line reference it gave me.
+- I ran the full test suites after each change.
+- For new tests, I broke the code on purpose to confirm the tests actually fail when they should.
+
+Full details of each task are in **[docs/CODE0_LOG.md](docs/CODE0_LOG.md)**.
 
 | # | Task | How Code0 helped | What I verified myself | Outcome |
 |---|---|---|---|---|
-| 1 | _e.g. Explaining the request → validation → controller → error-handler flow_ | | | |
-| 2 | | | | |
-| 3 | | | | |
+| 1 | **Understanding** the incident status-change flow (`changeStatus`) | Step-by-step walkthrough of middleware → validation → state-machine check → timeline → save; it also **spotted a race condition** | Opened every cited file and line (all correct); traced the race by hand to confirm it was real | Understood the flow end to end; found a real bug |
+| 2 | **Debugging / DB integration:** fixing that race condition | Replaced read → check → `save()` with one atomic `findOneAndUpdate({ _id, status })` that returns **409** if someone changed the status first; added 2 tests, one forcing the race and one with real simultaneous requests | Read the diff line by line; ran all tests (27/27 API); checked that timeline entries still get `createdAt` after switching to `$push` | Concurrent status changes are now safe |
+| 3 | **Testing** the `useFetch` hook | Wrote 5 `renderHook` tests with a hand-resolved promise helper, including out-of-order responses | Removed the hook's stale-response guard and confirmed exactly that test failed, then restored it; 15/15 client tests pass | The hook behind every page's data loading is covered; client tests 10 → 15 |
 
 ## Known limitations
 

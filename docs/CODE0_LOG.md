@@ -42,13 +42,21 @@ Tool: Code0 VS Code extension (`frigga.code0` v2.3.7, shown in VS Code as **Code
 - **What I changed or rejected:** Accepted as proposed. I considered Mongoose's `optimisticConcurrency` option instead, but that would version-check every save on incidents (comments and edits too). The conditional update only guards status changes, which is where the bug was.
 - **Outcome:** Concurrent status changes are now safe; the loser gets a clear 409 "changed by someone else" message. API tests went from 25 to 27, all passing.
 
-### Activity 3 — _title_
-- **Date:**
-- **Type:**
-- **Prompt given to Code0:**
-- **What Code0 produced / suggested:**
+### Activity 3 — Testing the `useFetch` data-loading hook
+- **Date:** 23 Dec 2026
+- **Type:** Testing
+- **Prompt given to Code0:** *"Write tests in client/src/test/useFetch.test.jsx for client/src/hooks/useFetch.js: loading then data, error message on failure, reload(), and that an older response is ignored when a newer request finishes first."* I reviewed its plan and approved it.
+- **What Code0 produced / suggested:** A new file with 5 tests using `renderHook` from Testing Library. It wrote a small `deferred()` helper: a promise you resolve by hand, so the test decides exactly when each fake request finishes. The tests cover:
+  1. loading → data
+  2. a plain `Error` message on failure
+  3. the API's own error message winning, with previous data kept when a reload fails
+  4. `reload()` showing loading and then the new data
+  5. **out-of-order responses:** the first request finishes after the second, and the hook must keep the second result
 - **What I verified independently (and how):**
-- **What I changed or rejected:**
-- **Outcome:**
+  - All 15 client tests pass (10 existing + 5 new).
+  - To prove test 5 actually tests something, I temporarily deleted the stale-response guard in `useFetch.js` (`if (id === requestId.current)`). Exactly that test failed and the other 4 still passed. After restoring the line, all pass again. So the test guards the real bug: without the guard, quickly changing filters on the Incidents page could show results for the old filter.
+  - I checked that test 5 relies on the hook's effects running in order: `loaderRef` is updated before the reload effect runs, so `rerender({ id: 2 })` really calls `loader(2)`.
+- **What I changed or rejected:** Nothing; accepted as written.
+- **Outcome:** The hook behind every page's data loading is now covered, including its trickiest behaviour (race-safe responses). Client tests went from 10 to 15.
 
 <!-- Add Activity 4 and 5 the same way if you do them. -->
