@@ -249,7 +249,7 @@ Run in the browser against the seeded database:
 
 The assessment requires using the **[Code0 VS Code extension](https://marketplace.visualstudio.com/items?itemName=frigga.code0)** (shown in VS Code as **CodeZero**, id `frigga.code0`). The repo recommends it automatically (`.vscode/extensions.json`).
 
-I used Code0 in Chat mode with **"asks first"** turned on, so it had to show me a plan before changing any file. I used it in three ways: to understand code, to find and fix a bug, and to write tests.
+I used Code0 in Chat mode with **"asks first"** turned on, so it had to show me a plan before changing any file. I used it in four ways: to understand code, to find and fix a bug, to write tests, and to review code. In the review I rejected about half its findings after checking them against the codebase.
 
 The most useful thing I learned: a broad, whole-repo question ("explain the flow from route to database") ran for 15+ minutes without answering, but **naming the exact file and function** got an accurate answer in 16 seconds. I scoped every later prompt that way.
 
@@ -265,6 +265,7 @@ Full details of each task are in **[docs/CODE0_LOG.md](docs/CODE0_LOG.md)**.
 | 1 | **Understanding** the incident status-change flow (`changeStatus`) | Step-by-step walkthrough of middleware → validation → state-machine check → timeline → save; it also **spotted a race condition** | Opened every cited file and line (all correct); traced the race by hand to confirm it was real | Understood the flow end to end; found a real bug |
 | 2 | **Debugging / DB integration:** fixing that race condition | Replaced read → check → `save()` with one atomic `findOneAndUpdate({ _id, status })` that returns **409** if someone changed the status first; added 2 tests, one forcing the race and one with real simultaneous requests | Read the diff line by line; ran all tests (27/27 API); checked that timeline entries still get `createdAt` after switching to `$push` | Concurrent status changes are now safe |
 | 3 | **Testing** the `useFetch` hook | Wrote 5 `renderHook` tests with a hand-resolved promise helper, including out-of-order responses | Removed the hook's stale-response guard and confirmed exactly that test failed, then restored it; 15/15 client tests pass | The hook behind every page's data loading is covered; client tests 10 → 15 |
+| 4 | **Code review** of the dashboard stats | Listed 13 performance/bug findings; then moved the "recent incidents" query into `Promise.all` and fixed a misleading comment | Checked every finding against the code: fixed 1, documented 1, deferred 3, **rejected 7** (e.g. "`SEV10` breaks severity order" is impossible because `severity` is a schema enum); 27/27 + 15/15 tests pass | Dashboard queries now all run in parallel |
 
 ## Known limitations
 
@@ -275,6 +276,8 @@ Full details of each task are in **[docs/CODE0_LOG.md](docs/CODE0_LOG.md)**.
 - **Basic roles.** Only `member` and `admin`; admins are created via the seed script or directly in the database.
 - **Search uses a case-insensitive regex**, which is fine for this scale but cannot use an index; a MongoDB text/Atlas Search index would scale better.
 - **Deleting a service also deletes its resolved incidents.** Soft-delete/archiving would preserve history.
+- **MTTR for reopened incidents** is measured from creation to the *final* resolve, so it includes the time the incident sat resolved before being reopened. Per-cycle resolve times would need extra timeline processing.
+- **Dashboard stats scan the whole incident collection** (`$facet` cannot use indexes). That is fine at this scale; with large data, active/MTTR counts should move to indexed `$match` queries or pre-computed counters.
 - **Windows long paths:** if `npm test` in `server/` fails with `spawn ... mongod ... ENOENT`, the repo is in a very deep folder. Move it to a shorter path or set `MONGOMS_DOWNLOAD_DIR` to a short folder (e.g. `C:\mongoms`).
 
 ## Future improvements

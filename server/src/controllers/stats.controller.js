@@ -6,13 +6,18 @@ import { byHealthThenName, getActiveIncidentSummary, withHealth } from '../servi
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Dashboard numbers, all computed in MongoDB with a single $facet
- * aggregation so the dashboard needs one round trip to the database.
+ * Dashboard numbers. Four independent queries run in parallel:
+ * - one $facet aggregation over incidents (counts by status, active counts
+ *   by severity, and MTTR over the last 30 days),
+ * - all services,
+ * - the active-incident summary per service (used for health),
+ * - the 5 most recent incidents (populate adds a follow-up query for
+ *   their service names).
  */
 export async function getStats(_req, res) {
   const since = new Date(Date.now() - 30 * DAY_MS);
 
-  const [[facets], services, summary] = await Promise.all([
+  const [[facets], services, summary, recent] = await Promise.all([
     Incident.aggregate([
       {
         $facet: {
@@ -30,6 +35,12 @@ export async function getStats(_req, res) {
     ]),
     Service.find().sort({ name: 1 }).collation({ locale: 'en' }).lean(),
     getActiveIncidentSummary(),
+    Incident.find()
+      .sort({ createdAt: -1 })
+      .limit(5)
+      .select('title severity status createdAt service')
+      .populate('service', 'name')
+      .lean(),
   ]);
 
   // Fill in zeros so the client always gets every key.
@@ -39,13 +50,6 @@ export async function getStats(_req, res) {
   const byStatus = toCounts(facets.byStatus, INCIDENT_STATUSES);
   const activeBySeverity = toCounts(facets.activeBySeverity, SEVERITIES);
   const mttr = facets.mttr[0];
-
-  const recent = await Incident.find()
-    .sort({ createdAt: -1 })
-    .limit(5)
-    .select('title severity status createdAt service')
-    .populate('service', 'name')
-    .lean();
 
   res.json({
     totals: {

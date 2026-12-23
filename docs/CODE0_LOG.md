@@ -59,4 +59,23 @@ Tool: Code0 VS Code extension (`frigga.code0` v2.3.7, shown in VS Code as **Code
 - **What I changed or rejected:** Nothing; accepted as written.
 - **Outcome:** The hook behind every page's data loading is now covered, including its trickiest behaviour (race-safe responses). Client tests went from 10 to 15.
 
-<!-- Add Activity 4 and 5 the same way if you do them. -->
+### Activity 4 — Code review of the dashboard stats (and rejecting wrong findings)
+- **Date:** 23 Dec 2026
+- **Type:** Code review + performance fix
+- **Prompt given to Code0:**
+  1. *"Review server/src/controllers/stats.controller.js and server/src/services/health.service.js for bugs, edge cases and performance problems. Don't change any code yet — just list your findings."*
+  2. Then, for the one finding I accepted: *"…move the 'recent incidents' query into the existing Promise.all so it runs in parallel with the other queries instead of after them, and correct the doc comment at the top of getStats so it accurately describes the queries. Don't change anything else."* On the first try nothing was applied, because the plan was waiting for approval. After I approved it, the edit went through.
+- **What Code0 produced / suggested:** 13 findings in 41 seconds: 5 about performance and 8 about bugs or edge cases. I checked each one against the code and sorted them:
+
+  | Decision | Findings |
+  |---|---|
+  | **Accepted & fixed** | The "recent incidents" query ran *after* the other three instead of in parallel, adding a sequential database round trip to every dashboard load; the comment claiming "one round trip" was wrong. |
+  | **Accepted, documented only** | Mean time to resolve for a reopened incident includes the time it sat "resolved". This is a product decision rather than a bug, so I added it to Known limitations. |
+  | **Deferred (true, but not worth it at this scale)** | `$facet` scans the whole incident collection and can't use indexes; active incidents are aggregated twice; services are fetched with all fields and sorted twice. |
+  | **Rejected (wrong for this codebase)** | **Alphabetical severity order breaks with `SEV10`:** `severity` is an enum in `Incident.js:23`, so only SEV1–SEV4 can exist.<br>**Totals drop unknown statuses:** the schema enums plus `runValidators` stop invalid values from being saved.<br>**Deleted services make counts drift:** the API refuses to delete a service with active incidents (409).<br>**`recent[i].service` can be null and crash the client:** `DashboardPage.jsx` never reads `service` from `recent`.<br>**Negative time to resolve:** the API always sets `resolvedAt` to the current time, after `createdAt`.<br>**`name` may be missing:** `name` is required in `Service.js:6`.<br>**Missing index on `resolvedAt`:** Code0 itself noted it wouldn't be used inside `$facet`. |
+- **What I verified independently (and how):**
+  - For every rejected finding, I opened the file it was about and found the schema rule, API guard or client code that disproves it (cited above).
+  - For the fix, I read the diff: the query moved into `Promise.all`, its result was added to the destructured array, and the comment now lists the four parallel queries accurately.
+  - I ran all tests: 27/27 API (including the stats tests that check the `recent` list) and 15/15 client.
+- **What I changed or rejected:** Applied 1 fix, documented 1 limitation, deferred 3 findings, and rejected 7 with reasons. Code0's review was thorough, but about half its findings assumed data that the schema and API guards already rule out. It reviewed the two files in isolation from the rest of the codebase.
+- **Outcome:** The dashboard's database queries now all run in parallel, and the docs say what the code actually does. This was the clearest example in the project of why AI review output has to be checked against the rest of the codebase.
