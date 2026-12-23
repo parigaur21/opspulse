@@ -51,6 +51,7 @@ Password rules: 8–72 characters, at least one letter and one number.
 | Method | Path | Body / Query | Notes |
 |---|---|---|---|
 | GET | `/incidents` | `?status=&severity=&service=&q=&sort=&page=&limit=` | `status` also accepts `active` (= not resolved). `sort`: newest/oldest/severity. `limit` ≤ 50. Returns `{ incidents, pagination }` |
+| GET | `/incidents/export` | same filters + `sort` as above | All matches (up to 5,000) as a CSV download. Cells starting with `= + - @` are prefixed with `'` so spreadsheets don't run them as formulas |
 | POST | `/incidents` | `{ title, severity, service, description? }` | Adds a `created` timeline entry |
 | GET | `/incidents/:id` | – | Includes populated service, reporter and timeline authors |
 | PATCH | `/incidents/:id` | `{ title?, description?, severity? }` | Severity change is logged on the timeline |
@@ -80,9 +81,11 @@ open ──────────► investigating ◄──► identified ◄
 
 | Method | Path | Response |
 |---|---|---|
-| GET | `/stats` | `{ totals, byStatus, activeBySeverity, mttrMinutes, resolvedLast30Days, services, recent }` |
+| GET | `/stats` | `{ totals, byStatus, activeBySeverity, mttrMinutes, resolvedLast30Days, services, trend, recent }` |
 
 `mttrMinutes` = mean time to resolve for incidents resolved in the last 30 days (`null` if none). Computed with one `$facet` aggregation.
+
+`trend` = 14 entries `{ date: 'YYYY-MM-DD', opened, resolved }`, oldest first, in UTC days, with zeros for quiet days.
 
 ## Example (curl)
 

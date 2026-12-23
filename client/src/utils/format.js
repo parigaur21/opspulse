@@ -50,3 +50,8 @@ export function formatDateTime(date) {
     timeStyle: 'short',
   });
 }
+
+/** "2026-12-09" -> "Dec 9". The API's trend days are UTC dates, so format them in UTC. */
+export function shortDate(isoDay) {
+  return new Date(`${isoDay}T00:00:00Z`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+}

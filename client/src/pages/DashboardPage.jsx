@@ -1,54 +1,122 @@
+import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { statsApi } from '../api/client';
 import { useFetch } from '../hooks/useFetch';
+import { useNow } from '../hooks/useNow';
 import { ErrorBanner, Spinner, EmptyState } from '../components/Feedback';
 import { HealthBadge, SeverityBadge, StatusBadge } from '../components/Badges';
-import { formatDuration, SEVERITIES, SEVERITY_LABELS, timeAgo } from '../utils/format';
+import { SeverityDonut, TrendChart } from '../components/Charts';
+import { Icon } from '../components/Icon';
+import { formatDuration, timeAgo } from '../utils/format';
 
-function StatCard({ label, value, sub, tone }) {
+const REFRESH_MS = 30000;
+
+function StatCard({ label, value, sub, tone, icon }) {
   return (
-    <div className={`stat-card ${tone ? `stat-${tone}` : ''}`}>
-      <span className="stat-label">{label}</span>
-      <span className="stat-value">{value}</span>
-      {sub && <span className="stat-sub">{sub}</span>}
+    <div className={`stat-card stat-${tone}`}>
+      <div className="stat-body">
+        <span className="stat-label">{label}</span>
+        <span className="stat-value">{value}</span>
+        {sub && <span className="stat-sub">{sub}</span>}
+      </div>
+      <span className="stat-icon">
+        <Icon name={icon} size={20} />
+      </span>
     </div>
   );
 }
 
 export function DashboardPage() {
-  const { data, error, loading, reload } = useFetch(() => statsApi.get(), []);
+  // fetchedAt is stamped when the response arrives, for the "updated …" label.
+  const { data, error, loading, reload } = useFetch(
+    () => statsApi.get().then((stats) => ({ ...stats, fetchedAt: Date.now() })),
+    []
+  );
+  const now = useNow(5000);
+
+  // Auto-refresh while the tab is visible, and refresh as soon as the user comes back to it.
+  useEffect(() => {
+    const tick = () => {
+      if (document.visibilityState === 'visible') reload();
+    };
+    const id = setInterval(tick, REFRESH_MS);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, [reload]);
 
   if (loading && !data) return <Spinner />;
   if (error && !data) return <ErrorBanner message={error} onRetry={reload} />;
 
-  const { totals, activeBySeverity, mttrMinutes, resolvedLast30Days, services, recent } = data;
-  const maxSev = Math.max(1, ...Object.values(activeBySeverity));
+  const { totals, activeBySeverity, mttrMinutes, resolvedLast30Days, services, recent, trend, fetchedAt } = data;
   const unhealthy = services.filter((s) => s.health !== 'operational').length;
+  const allGood = totals.active === 0;
 
   return (
     <>
       <div className="page-head">
         <div>
           <h1>Dashboard</h1>
-          <p className="muted">
-            {totals.active === 0 ? 'All systems operational.' : `${totals.active} active incident(s) across ${unhealthy} service(s).`}
-          </p>
+          <p className="muted">A live view of incidents and service health.</p>
         </div>
-        <Link to="/incidents?new=1" className="btn btn-primary">
-          + Report incident
-        </Link>
       </div>
 
-      <section className="stats-grid">
-        <StatCard label="Active incidents" value={totals.active} tone={totals.active ? 'danger' : 'ok'} />
-        <StatCard label="Critical (SEV1)" value={activeBySeverity.SEV1} tone={activeBySeverity.SEV1 ? 'danger' : undefined} />
-        <StatCard label="Mean time to resolve" value={formatDuration(mttrMinutes)} sub={`${resolvedLast30Days} resolved in last 30 days`} />
-        <StatCard label="Services monitored" value={totals.services} sub={`${unhealthy} not operational`} />
+      {error && <ErrorBanner message={`Couldn't refresh: ${error}`} onRetry={reload} />}
+
+      <section className={`status-hero ${allGood ? 'ok' : 'alert'}`} aria-live="polite">
+        <span className="hero-icon">
+          <Icon name={allGood ? 'check' : 'alert'} size={24} />
+        </span>
+        <div className="hero-text">
+          <strong>{allGood ? 'All systems operational' : `${totals.active} active incident${totals.active === 1 ? '' : 's'}`}</strong>
+          <span>
+            {allGood
+              ? `${totals.services} service${totals.services === 1 ? '' : 's'} monitored, nothing open right now.`
+              : `${unhealthy} of ${totals.services} services affected${activeBySeverity.SEV1 ? `, ${activeBySeverity.SEV1} critical` : ''}.`}
+          </span>
+        </div>
+        <div className="hero-live">
+          <span className="live-dot" aria-hidden="true" />
+          <span>Live · updated {timeAgo(fetchedAt, now)}</span>
+          <button type="button" className={`btn btn-sm ${loading ? 'spinning' : ''}`} onClick={reload} disabled={loading} aria-label="Refresh now">
+            <Icon name="refresh" size={14} />
+          </button>
+        </div>
       </section>
+
+      <section className="stats-grid">
+        <StatCard label="Active incidents" value={totals.active} tone={totals.active ? 'danger' : 'ok'} icon="alert" />
+        <StatCard label="Critical (SEV1)" value={activeBySeverity.SEV1} tone={activeBySeverity.SEV1 ? 'danger' : 'violet'} icon="flame" />
+        <StatCard label="Mean time to resolve" value={formatDuration(mttrMinutes)} sub={`${resolvedLast30Days} resolved in last 30 days`} tone="info" icon="clock" />
+        <StatCard label="Services monitored" value={totals.services} sub={`${unhealthy} not operational`} tone={unhealthy ? 'danger' : 'ok'} icon="server" />
+      </section>
+
+      <div className="grid-3-1">
+        <section className="card">
+          <div className="card-head">
+            <h2>Incidents, last 14 days</h2>
+            <div className="chart-legend">
+              <span><i style={{ background: 'var(--primary)' }} />Opened</span>
+              <span><i style={{ background: 'var(--success)' }} />Resolved</span>
+            </div>
+          </div>
+          <TrendChart trend={trend} />
+        </section>
+
+        <section className="card">
+          <h2>Active by severity</h2>
+          <SeverityDonut counts={activeBySeverity} />
+        </section>
+      </div>
 
       <div className="grid-2">
         <section className="card">
-          <h2>Service health</h2>
+          <div className="card-head">
+            <h2>Service health</h2>
+            <Link to="/services" className="small">All services</Link>
+          </div>
           {services.length === 0 ? (
             <EmptyState title="No services yet" action={<Link to="/services" className="btn btn-sm">Add a service</Link>} />
           ) : (
@@ -65,22 +133,10 @@ export function DashboardPage() {
         </section>
 
         <section className="card">
-          <h2>Active incidents by severity</h2>
-          <div className="bars" role="list">
-            {SEVERITIES.map((sev) => (
-              <div className="bar-row" role="listitem" key={sev}>
-                <span className="bar-label">
-                  <SeverityBadge severity={sev} /> <span className="muted small">{SEVERITY_LABELS[sev]}</span>
-                </span>
-                <div className="bar-track" aria-hidden="true">
-                  <div className={`bar-fill sev-bg-${sev.toLowerCase()}`} style={{ width: `${(activeBySeverity[sev] / maxSev) * 100}%` }} />
-                </div>
-                <span className="bar-value">{activeBySeverity[sev]}</span>
-              </div>
-            ))}
+          <div className="card-head">
+            <h2>Recently reported</h2>
+            <Link to="/incidents" className="small">All incidents</Link>
           </div>
-
-          <h2 className="mt">Recently reported</h2>
           {recent.length === 0 ? (
             <p className="muted">No incidents reported yet.</p>
           ) : (
@@ -90,7 +146,7 @@ export function DashboardPage() {
                   <SeverityBadge severity={i.severity} />
                   <Link to={`/incidents/${i._id}`} className="truncate">{i.title}</Link>
                   <StatusBadge status={i.status} />
-                  <span className="muted small nowrap">{timeAgo(i.createdAt)}</span>
+                  <span className="muted small nowrap">{timeAgo(i.createdAt, now)}</span>
                 </li>
               ))}
             </ul>

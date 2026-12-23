@@ -4,11 +4,24 @@ import { INCIDENT_STATUSES, SEVERITIES } from '../utils/constants.js';
 import { byHealthThenName, getActiveIncidentSummary, withHealth } from '../services/health.service.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const TREND_DAYS = 14;
+
+/** 'YYYY-MM-DD' (UTC) for each of the last `days` days, oldest first. */
+export function lastDays(days, now = new Date()) {
+  return Array.from({ length: days }, (_, i) =>
+    new Date(now.getTime() - (days - 1 - i) * DAY_MS).toISOString().slice(0, 10)
+  );
+}
+
+const perDay = (field) => [
+  { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: `$${field}` } }, count: { $sum: 1 } } },
+];
 
 /**
  * Dashboard numbers. Four independent queries run in parallel:
  * - one $facet aggregation over incidents (counts by status, active counts
- *   by severity, and MTTR over the last 30 days),
+ *   by severity, MTTR over the last 30 days, and opened/resolved per day
+ *   for the last 14 days),
  * - all services,
  * - the active-incident summary per service (used for health),
  * - the 5 most recent incidents (populate adds a follow-up query for
@@ -16,6 +29,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  */
 export async function getStats(_req, res) {
   const since = new Date(Date.now() - 30 * DAY_MS);
+  const days = lastDays(TREND_DAYS);
+  const trendStart = new Date(`${days[0]}T00:00:00.000Z`);
 
   const [[facets], services, summary, recent] = await Promise.all([
     Incident.aggregate([
@@ -30,6 +45,8 @@ export async function getStats(_req, res) {
             { $match: { status: 'resolved', resolvedAt: { $gte: since } } },
             { $group: { _id: null, avgMs: { $avg: { $subtract: ['$resolvedAt', '$createdAt'] } }, count: { $sum: 1 } } },
           ],
+          openedPerDay: [{ $match: { createdAt: { $gte: trendStart } } }, ...perDay('createdAt')],
+          resolvedPerDay: [{ $match: { resolvedAt: { $gte: trendStart } } }, ...perDay('resolvedAt')],
         },
       },
     ]),
@@ -50,6 +67,12 @@ export async function getStats(_req, res) {
   const byStatus = toCounts(facets.byStatus, INCIDENT_STATUSES);
   const activeBySeverity = toCounts(facets.activeBySeverity, SEVERITIES);
   const mttr = facets.mttr[0];
+  const countOn = (rows, day) => rows.find((r) => r._id === day)?.count ?? 0;
+  const trend = days.map((date) => ({
+    date,
+    opened: countOn(facets.openedPerDay, date),
+    resolved: countOn(facets.resolvedPerDay, date),
+  }));
 
   res.json({
     totals: {
@@ -62,6 +85,7 @@ export async function getStats(_req, res) {
     mttrMinutes: mttr ? Math.round(mttr.avgMs / 60000) : null,
     resolvedLast30Days: mttr?.count ?? 0,
     services: services.map((s) => withHealth(s, summary)).sort(byHealthThenName),
+    trend,
     recent,
   });
 }

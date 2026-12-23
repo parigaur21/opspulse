@@ -15,6 +15,8 @@ const router = Router();
 router.use(requireAuth);
 
 router.get('/', validate({ query: listIncidentsQuery }), ctrl.listIncidents);
+// Must be registered before '/:id', otherwise "export" would be read as an id.
+router.get('/export', validate({ query: listIncidentsQuery }), ctrl.exportIncidents);
 router.post('/', validate({ body: createIncidentSchema }), ctrl.createIncident);
 router.get('/:id', validate({ params: idParams }), ctrl.getIncident);
 router.patch('/:id', validate({ params: idParams, body: updateIncidentSchema }), ctrl.updateIncident);

@@ -6,6 +6,12 @@ A full-stack **MERN** application that helps engineering teams **report, coordin
 
 ![Dashboard](docs/screenshots/dashboard.jpg)
 
+<details><summary>Dark mode</summary>
+
+![Dashboard in dark mode](docs/screenshots/dashboard-dark.jpg)
+
+</details>
+
 ---
 
 ## The problem
@@ -28,7 +34,9 @@ When something breaks in production, small teams usually coordinate in a chat th
 | **Status workflow** | `open → investigating → identified → monitoring → resolved` enforced as a **state machine** on the server; resolved incidents can be re-opened |
 | **Timeline** | Append-only audit log of creation, status changes (with notes), severity changes and team updates |
 | **Search & filters** | Filter by status (incl. "active"), severity and service; full-text search; sort; pagination. Filters live in the URL, so views can be bookmarked/shared |
-| **Dashboard** | Active incidents, SEV1 count, **MTTR over 30 days**, active incidents by severity, service health (worst first), recent incidents |
+| **Dashboard** | Live status banner, active incidents, SEV1 count, **MTTR over 30 days**, a **14-day opened vs resolved chart**, a severity donut, service health (worst first) and recent incidents. **Auto-refreshes every 30 s** while the tab is visible |
+| **CSV export** | Download every incident matching the current filters as a spreadsheet-ready CSV (formula-injection safe) |
+| **Dark mode** | Light/dark theme toggle; follows the system setting until you choose, and remembers your choice |
 | **Permissions** | Members edit their own services/incidents; admins can edit everything |
 | **UX** | Inline form validation, server errors mapped to the right field, toasts, loading/empty/error states, accessible modals, responsive layout |
 
@@ -228,9 +236,10 @@ npm test            # runs server + client test suites
 | `server/tests/auth.test.js` | Supertest | 6 | register/login, password hashing, duplicate email, protected route, bad JSON, unknown route |
 | `server/tests/services.test.js` | Supertest | 7 | CRUD, case-insensitive uniqueness, derived health, ownership/admin rules, delete protection, bad ids |
 | `server/tests/incidents.test.js` | Supertest | 8 | creation + timeline, validation, **status state machine**, **concurrent status changes (409)**, severity/comment logging, filters/search/pagination, delete permissions |
-| `server/tests/stats.test.js` | Supertest | 3 | empty DB, severity counts, **MTTR calculation**, worst-first service ordering |
+| `server/tests/stats.test.js` | Supertest | 5 | empty DB, severity counts, **MTTR calculation**, worst-first service ordering, **14-day trend** |
+| `server/tests/export.test.js` | Supertest | 5 | CSV escaping, **formula-injection protection**, auth, filters, file headers |
 | `server/tests/health.test.js` | Vitest | 3 | severity→health mapping, state machine integrity, `/api/health` |
-| `client/src/test/*.test.*` | Vitest + Testing Library | 15 | formatting, error mapping, validation rules, `IncidentForm` inline errors, trimming, server field errors, `useFetch` loading/errors/reload and **out-of-order responses** |
+| `client/src/test/*.test.*` | Vitest + Testing Library | 21 | formatting, error mapping, validation rules, `IncidentForm` inline errors, trimming, server field errors, `useFetch` loading/errors/reload and **out-of-order responses**, charts, theme toggle |
 
 API tests run against **mongodb-memory-server** — a real MongoDB binary in memory — so database operations (indexes, aggregations, unique constraints) are actually exercised, and each test starts from an empty database. *(The first run downloads the MongoDB binary, ~80 MB.)*
 
@@ -280,7 +289,7 @@ Full details of each task are in **[docs/CODE0_LOG.md](docs/CODE0_LOG.md)**.
 
 ## Known limitations
 
-- **No real-time updates.** Other users' changes appear after a refresh or navigation; WebSockets/SSE would be the next step.
+- **Near-real-time only.** The dashboard polls every 30 s; other pages update on refresh or navigation. WebSockets/SSE would push changes instantly.
 - **JWT is stored in `localStorage`** for simplicity. An httpOnly, `SameSite` cookie would be more resistant to XSS token theft.
 - **No refresh tokens / revocation.** Logging out deletes the token on the client only; it stays valid until it expires (7 days by default).
 - **Single organization.** All users see all services and incidents; there are no teams/tenants.
@@ -302,9 +311,9 @@ Incident assignee and on-call rotation · Slack/email notifications on SEV1 · p
 |---|---|
 | ![Incidents](docs/screenshots/incidents.jpg) | ![Incident detail](docs/screenshots/incident-detail.jpg) |
 
-| Services | Login validation |
+| Services | Login |
 |---|---|
-| ![Services](docs/screenshots/services.jpg) | ![Login](docs/screenshots/login-validation.jpg) |
+| ![Services](docs/screenshots/services.jpg) | ![Login](docs/screenshots/login.jpg) |
 
 ---
 

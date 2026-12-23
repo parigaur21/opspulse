@@ -9,6 +9,8 @@ import { EmptyState, ErrorBanner, Spinner } from '../components/Feedback';
 import { Modal } from '../components/Modal';
 import { IncidentForm } from '../components/IncidentForm';
 import { Pagination } from '../components/Pagination';
+import { Icon } from '../components/Icon';
+import { getErrorMessage } from '../utils/errors';
 import { capitalize, SEVERITIES, STATUSES, timeAgo } from '../utils/format';
 
 const PAGE_SIZE = 10;
@@ -46,21 +48,40 @@ export function IncidentsPage() {
   }, [q]);
 
   const services = useFetch(() => servicesApi.list(), []);
+  const filters = {
+    status: status || undefined,
+    severity: severity || undefined,
+    service: service || undefined,
+    q: params.get('q') || undefined,
+    sort,
+  };
   const list = useFetch(
-    () =>
-      incidentsApi.list({
-        status: status || undefined,
-        severity: severity || undefined,
-        service: service || undefined,
-        q: params.get('q') || undefined,
-        sort,
-        page,
-        limit: PAGE_SIZE,
-      }),
+    () => incidentsApi.list({ ...filters, page, limit: PAGE_SIZE }),
     [status, severity, service, sort, page, params.get('q')]
   );
 
   const hasFilters = Boolean(status || severity || service || params.get('q'));
+
+  const [exporting, setExporting] = useState(false);
+
+  /** Downloads every incident matching the current filters (not just this page) as CSV. */
+  async function handleExport() {
+    setExporting(true);
+    try {
+      const blob = await incidentsApi.exportCsv(filters);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `opspulse-incidents-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      notify('Export downloaded');
+    } catch (err) {
+      notify(getErrorMessage(err), 'error');
+    } finally {
+      setExporting(false);
+    }
+  }
 
   async function handleCreate(payload) {
     const incident = await incidentsApi.create(payload);
@@ -75,9 +96,14 @@ export function IncidentsPage() {
           <h1>Incidents</h1>
           <p className="muted">Everything that went wrong, and what was done about it.</p>
         </div>
-        <button type="button" className="btn btn-primary" onClick={() => updateParams({ new: 1 }, { resetPage: false })}>
-          + Report incident
-        </button>
+        <div className="head-actions">
+          <button type="button" className="btn" onClick={handleExport} disabled={exporting || !list.data?.pagination.total}>
+            <Icon name="download" size={16} /> {exporting ? 'Exporting…' : 'Export CSV'}
+          </button>
+          <button type="button" className="btn btn-primary" onClick={() => updateParams({ new: 1 }, { resetPage: false })}>
+            <Icon name="plus" size={16} /> Report incident
+          </button>
+        </div>
       </div>
 
       <div className="filters card">

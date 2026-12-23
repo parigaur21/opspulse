@@ -4,14 +4,37 @@ import { useAuth } from '../context/AuthContext';
 import { FormField } from '../components/FormField';
 import { getErrorMessage, getFieldErrors } from '../utils/errors';
 import { EMAIL_RX, validateRegistration } from '../utils/validation';
+import { Logo } from '../components/Layout';
+import { Icon } from '../components/Icon';
+
+const SELLING_POINTS = [
+  'Report incidents with a severity and an owning service',
+  'Move them through a clear status workflow, with a full timeline',
+  'See the health of every service on one live dashboard',
+];
 
 function AuthCard({ title, subtitle, children, footer }) {
   return (
     <div className="auth-page">
-      <div className="auth-card">
+      <section className="auth-hero" aria-hidden="true">
         <div className="brand brand-lg">
-          <span className="brand-mark" aria-hidden="true">◉</span> OpsPulse
+          <Logo /> <span>OpsPulse</span>
         </div>
+        <h2>Know what's broken.<br />Fix it together.</h2>
+        <ul>
+          {SELLING_POINTS.map((p) => (
+            <li key={p}>
+              <Icon name="check" size={16} /> {p}
+            </li>
+          ))}
+        </ul>
+        <div className="hero-pulse">
+          <svg viewBox="0 0 300 60" preserveAspectRatio="none">
+            <path d="M0 30h80l12-22 16 44 14-36 10 14h168" />
+          </svg>
+        </div>
+      </section>
+      <div className="auth-card">
         <h1>{title}</h1>
         <p className="muted">{subtitle}</p>
         {children}

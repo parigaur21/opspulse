@@ -55,6 +55,8 @@ export const incidentsApi = {
   changeStatus: (id, data) => http.patch(`/incidents/${id}/status`, data).then((r) => r.data.incident),
   comment: (id, message) => http.post(`/incidents/${id}/comments`, { message }).then((r) => r.data.incident),
   remove: (id) => http.delete(`/incidents/${id}`),
+  /** Downloads the filtered list as CSV. Uses axios (not a plain link) so the login token is sent. */
+  exportCsv: (params) => http.get('/incidents/export', { params, responseType: 'blob' }).then((r) => r.data),
 };
 
 export const statsApi = {

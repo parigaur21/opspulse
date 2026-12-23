@@ -23,9 +23,8 @@ function escapeRegex(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-export async function listIncidents(req, res) {
-  const { status, severity, service, q, page, limit, sort } = req.valid.query;
-
+/** Builds the MongoDB filter shared by the list and the CSV export. */
+function buildFilter({ status, severity, service, q }) {
   const filter = {};
   if (status === 'active') filter.status = { $ne: 'resolved' };
   else if (status) filter.status = status;
@@ -36,12 +35,20 @@ export async function listIncidents(req, res) {
     const rx = new RegExp(escapeRegex(q), 'i');
     filter.$or = [{ title: rx }, { description: rx }];
   }
+  return filter;
+}
 
-  const sortBy = {
-    newest: { createdAt: -1 },
-    oldest: { createdAt: 1 },
-    severity: { severity: 1, createdAt: -1 },
-  }[sort];
+const SORTS = {
+  newest: { createdAt: -1 },
+  oldest: { createdAt: 1 },
+  severity: { severity: 1, createdAt: -1 },
+};
+
+export async function listIncidents(req, res) {
+  const { page, limit, sort } = req.valid.query;
+  const filter = buildFilter(req.valid.query);
+
+  const sortBy = SORTS[sort];
 
   const [items, total] = await Promise.all([
     Incident.find(filter)
@@ -59,6 +66,50 @@ export async function listIncidents(req, res) {
     incidents: items,
     pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
   });
+}
+
+export const EXPORT_LIMIT = 5000;
+
+/**
+ * Makes a value safe for one CSV cell: quotes it if needed, and prefixes
+ * values starting with = + - @ so spreadsheet apps don't run them as formulas
+ * (CSV/formula injection).
+ */
+export function csvCell(value) {
+  if (value === null || value === undefined) return '';
+  let text = String(value);
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+/** Same filters as the list, but returns every match (up to EXPORT_LIMIT) as a CSV file. */
+export async function exportIncidents(req, res) {
+  const incidents = await Incident.find(buildFilter(req.valid.query))
+    .sort(SORTS[req.valid.query.sort])
+    .limit(EXPORT_LIMIT)
+    .select('-timeline')
+    .populate('service', 'name')
+    .populate('reporter', 'name')
+    .lean();
+
+  const header = ['id', 'title', 'severity', 'status', 'service', 'reporter', 'created_at', 'resolved_at', 'minutes_to_resolve'];
+  const rows = incidents.map((i) => [
+    i._id,
+    i.title,
+    i.severity,
+    i.status,
+    i.service?.name,
+    i.reporter?.name,
+    i.createdAt?.toISOString(),
+    i.resolvedAt?.toISOString(),
+    i.resolvedAt ? Math.round((i.resolvedAt - i.createdAt) / 60000) : '',
+  ]);
+  const csv = [header, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n');
+
+  const stamp = new Date().toISOString().slice(0, 10);
+  res.set('Content-Type', 'text/csv; charset=utf-8');
+  res.set('Content-Disposition', `attachment; filename="opspulse-incidents-${stamp}.csv"`);
+  res.send(`\uFEFF${csv}\r\n`); // BOM so Excel reads UTF-8 correctly
 }
 
 export async function getIncident(req, res) {
