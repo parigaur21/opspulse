@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { api, createUser, createService, createIncident } from './helpers.js';
 import { Incident } from '../src/models/Incident.js';
 
@@ -57,6 +57,52 @@ describe('Incidents API', () => {
       'resolved->investigating',
     ]);
     expect(changes[0].message).toBe('Looking');
+  });
+
+  it('returns 409 when the status changes between the read and the write', async () => {
+    const { auth } = await createUser();
+    const svc = await createService(auth);
+    const inc = await createIncident(auth, svc._id);
+    const url = `/api/incidents/${inc._id}/status`;
+
+    // Simulate a concurrent request winning the race: the controller reads the
+    // incident as "open", then another writer moves it to "investigating"
+    // before this request saves.
+    const originalFindById = Incident.findById.bind(Incident);
+    const spy = vi.spyOn(Incident, 'findById').mockImplementationOnce(async (id) => {
+      const stale = await originalFindById(id);
+      await Incident.updateOne({ _id: id }, { status: 'investigating' });
+      return stale;
+    });
+
+    try {
+      const res = await api().patch(url).set('Authorization', auth).send({ status: 'resolved' }).expect(409);
+      expect(res.body.error.message).toMatch(/changed by someone else/);
+    } finally {
+      spy.mockRestore();
+    }
+
+    // The losing request must not have written anything.
+    const fresh = await Incident.findById(inc._id).lean();
+    expect(fresh.status).toBe('investigating');
+    expect(fresh.resolvedAt).toBeNull();
+    expect(fresh.timeline.filter((t) => t.type === 'status_change')).toHaveLength(0);
+  });
+
+  it('lets only one of two simultaneous status changes succeed', async () => {
+    const { auth } = await createUser();
+    const svc = await createService(auth);
+    const inc = await createIncident(auth, svc._id);
+    const url = `/api/incidents/${inc._id}/status`;
+
+    const send = () => api().patch(url).set('Authorization', auth).send({ status: 'investigating' });
+    const codes = (await Promise.all([send(), send()])).map((r) => r.status);
+    // The loser gets 409 if it read the old status, or 400 ("already") if it saw the new one.
+    expect(codes.filter((c) => c === 200)).toHaveLength(1);
+    expect([400, 409]).toContain(codes.find((c) => c !== 200));
+
+    const fresh = await Incident.findById(inc._id).lean();
+    expect(fresh.timeline.filter((t) => t.type === 'status_change')).toHaveLength(1);
   });
 
   it('logs severity changes and comments on the timeline', async () => {

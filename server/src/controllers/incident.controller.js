@@ -119,16 +119,21 @@ export async function changeStatus(req, res) {
     );
   }
 
-  incident.timeline.push({
-    type: 'status_change',
-    from: incident.status,
-    to: status,
-    message: note,
-    author: req.user._id,
-  });
-  incident.status = status;
-  incident.resolvedAt = status === 'resolved' ? new Date() : null;
-  await incident.save();
+  // Conditional update: only applies if the status is still the one we validated
+  // against, so two concurrent requests cannot both transition from the same state.
+  const updated = await Incident.findOneAndUpdate(
+    { _id: incident._id, status: incident.status },
+    {
+      $set: { status, resolvedAt: status === 'resolved' ? new Date() : null },
+      $push: {
+        timeline: { type: 'status_change', from: incident.status, to: status, message: note, author: req.user._id },
+      },
+    },
+    { returnDocument: 'after', runValidators: true }
+  );
+  if (!updated) {
+    throw ApiError.conflict('Incident status was changed by someone else. Reload and try again.');
+  }
 
   res.json({ incident: await findIncidentWithRelations(incident._id) });
 }

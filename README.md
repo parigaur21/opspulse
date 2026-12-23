@@ -216,7 +216,7 @@ npm test            # runs server + client test suites
 |---|---|---|---|
 | `server/tests/auth.test.js` | Supertest | 6 | register/login, password hashing, duplicate email, protected route, bad JSON, unknown route |
 | `server/tests/services.test.js` | Supertest | 7 | CRUD, case-insensitive uniqueness, derived health, ownership/admin rules, delete protection, bad ids |
-| `server/tests/incidents.test.js` | Supertest | 6 | creation + timeline, validation, **status state machine**, severity/comment logging, filters/search/pagination, delete permissions |
+| `server/tests/incidents.test.js` | Supertest | 8 | creation + timeline, validation, **status state machine**, **concurrent status changes (409)**, severity/comment logging, filters/search/pagination, delete permissions |
 | `server/tests/stats.test.js` | Supertest | 3 | empty DB, severity counts, **MTTR calculation**, worst-first service ordering |
 | `server/tests/health.test.js` | Vitest | 3 | severity→health mapping, state machine integrity, `/api/health` |
 | `client/src/test/*.test.*` | Vitest + Testing Library | 10 | formatting, error mapping, validation rules, `IncidentForm` inline errors, trimming, server field errors |
@@ -247,7 +247,7 @@ Run in the browser against the seeded database:
 
 ## AI development experience (Code0)
 
-The assessment requires using the **[Code0 VS Code extension](https://marketplace.visualstudio.com/items?itemName=frigga.code0)**. The repo recommends it automatically (`.vscode/extensions.json`).
+The assessment requires using the **[Code0 VS Code extension](https://marketplace.visualstudio.com/items?itemName=frigga.code0)** (shown in VS Code as **CodeZero**, id `frigga.code0`). The repo recommends it automatically (`.vscode/extensions.json`).
 
 > ✏️ **TODO (author):** replace this block with a short summary of how you used Code0, and list your 3–5 specific tasks below. Keep the detailed write-up of each task in **[docs/CODE0_LOG.md](docs/CODE0_LOG.md)**, which also suggests concrete Code0 tasks for this codebase.
 
