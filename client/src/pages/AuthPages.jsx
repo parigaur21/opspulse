@@ -87,7 +87,7 @@ export function LoginPage() {
         </button>
       </form>
       <div className="demo-hint">
-        Demo account (after <code>npm run seed</code>): <code>demo@opspulse.dev</code> / <code>Demo1234</code>
+        Demo account: <code>demo@opspulse.dev</code> / <code>Demo1234</code>
       </div>
     </AuthCard>
   );

@@ -2,6 +2,8 @@
 
 A full-stack **MERN** application that helps engineering teams **report, coordinate and resolve production incidents**, and see the live health of every service they own.
 
+**Live demo: [opspulse-sooty.vercel.app](https://opspulse-sooty.vercel.app)**. Log in with `demo@opspulse.dev` / `Demo1234` (shared demo data; anyone can change it).
+
 ![Dashboard](docs/screenshots/dashboard.jpg)
 
 ---
@@ -159,6 +161,15 @@ Design decisions worth calling out:
 
 Full endpoint reference: **[docs/API.md](docs/API.md)**.
 
+## Deployment
+
+The live demo runs on **Vercel** with **MongoDB Atlas** (free tier):
+
+- The React app is built to static files (`client/dist`).
+- The Express API runs as one serverless function: [`api/index.js`](api/index.js) wraps the same `createApp()` the local server and the tests use, and reuses one MongoDB connection across requests (`connectOnce` in `server/src/config/db.js`).
+- [`vercel.json`](vercel.json) sends `/api/*` to that function and every other path to `index.html`, so React Router deep links work.
+- Settings: `MONGODB_URI` (from the Vercel MongoDB Atlas integration) and `JWT_SECRET`, stored in Vercel, never in the repo. Every push to `main` redeploys.
+
 ## Getting started
 
 ### Prerequisites
@@ -278,6 +289,7 @@ Full details of each task are in **[docs/CODE0_LOG.md](docs/CODE0_LOG.md)**.
 - **Deleting a service also deletes its resolved incidents.** Soft-delete/archiving would preserve history.
 - **MTTR for reopened incidents** is measured from creation to the *final* resolve, so it includes the time the incident sat resolved before being reopened. Per-cycle resolve times would need extra timeline processing.
 - **Dashboard stats scan the whole incident collection** (`$facet` cannot use indexes). That is fine at this scale; with large data, active/MTTR counts should move to indexed `$match` queries or pre-computed counters.
+- **Serverless cold starts.** The first request after a quiet period takes a second or two longer while the function and its database connection start.
 - **Windows long paths:** if `npm test` in `server/` fails with `spawn ... mongod ... ENOENT`, the repo is in a very deep folder. Move it to a shorter path or set `MONGOMS_DOWNLOAD_DIR` to a short folder (e.g. `C:\mongoms`).
 
 ## Future improvements
