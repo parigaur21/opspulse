@@ -56,7 +56,7 @@ When something breaks in production, small teams usually coordinate in a chat th
 ## Architecture
 
 ```mermaid
-flowchart LR
+flowchart TB
   subgraph Browser
     UI[React SPA<br/>pages · components · hooks]
     CTX[AuthContext / ToastContext]
