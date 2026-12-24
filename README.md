@@ -64,11 +64,11 @@ flowchart LR
     UI --> CTX --> AX
   end
 
-  subgraph "Express API (Node.js)"
+  subgraph API["Express API (Node.js)"]
     MW[helmet · cors · json · rate-limit]
     R[Routes]
-    V[validate&#40;Zod&#41;]
-    A[requireAuth&#40;JWT&#41;]
+    V["validate (Zod)"]
+    A["requireAuth (JWT)"]
     C[Controllers]
     S[health.service]
     E[errorHandler]
@@ -78,7 +78,7 @@ flowchart LR
 
   DB[(MongoDB<br/>users · services · incidents)]
 
-  AX -- "/api/* (Vite proxy in dev)" --> MW
+  AX -- "/api/* (Vite proxy in dev, Vercel function in prod)" --> MW
   C --> DB
   S --> DB
 ```
